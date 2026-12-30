@@ -1,0 +1,29 @@
+# mise install, then `mise run build`. Everything here is a task: `mise tasks` lists them.
+
+[tools]
+python = "3.14"
+zig = "0.14.1"                   # clang and the device's C library
+"conda:clang-18" = "18.1.8"      # the test, on this PC
+"conda:clang-format" = "18.1.8"
+ruff = "0.17.8"
+shellcheck = "0.12.0"
+
+[tasks.build]
+description = "build/tg5040/nx-bridge, for the device"
+run = "sh build.sh"
+
+[tasks.test]
+description = "What it answers, on this PC"
+run = "python3 tests/test_bridge.py"
+
+[tasks.format]
+description = "Lay the C code out as .clang-format says"
+run = "clang-format -i src/*.[ch] tests/*.c"
+
+[tasks.lint]
+description = "Layout and scripts, in seconds. As a hook: mise generate git-pre-commit --write --task=lint"
+run = ["clang-format --dry-run -Werror src/*.[ch] tests/*.c", "ruff check tests", "shellcheck build.sh"]
+
+[tasks.check]
+description = "What GitHub looks at for a pull request"
+depends = ["lint", "test", "build"]

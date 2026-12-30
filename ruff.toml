@@ -1,0 +1,10 @@
+# What Python scripts are looked at for: mistakes, not their layout.
+line-length = 200
+
+[lint]
+select = ["E9", "F", "B"]
+ignore = [
+  "B905", # zip() of two lists that are as long as each other
+  "B007", # a loop's variable that is not used
+  "B019", # a cache on something that lives as long as the program
+]
