@@ -202,7 +202,9 @@ static void put_back(void) {
 		Sound_volume(true);
 }
 
-int main(void) {
+int main(int count, char** words) {
+	if (count > 1 && strcmp(words[1], "--version") == 0)
+		return printf("nx-bridge %s, speaks %d\n", RELEASE, SPEAKS) < 0;
 	const struct sigaction end = {.sa_handler = on_signal}; /* without SA_RESTART: what it waits in comes back */
 	out = fdopen(fcntl(STDOUT_FILENO, F_DUPFD_CLOEXEC, 3), "w");
 	if (!out || !freopen("/dev/null", "w", stdout))
@@ -215,7 +217,7 @@ int main(void) {
 	const pid_t starter = getppid();
 	prctl(PR_SET_PDEATHSIG, SIGTERM); /* whoever started it is gone: nobody asks any more */
 	/* What does not need the settings library comes first: that of NextUI sets everything to what it is, and takes a while. */
-	say("nx-bridge %d", VERSION);
+	say("nx-bridge %d", SPEAKS);
 	Device_say();
 	Port_begin();
 	tell_abilities();

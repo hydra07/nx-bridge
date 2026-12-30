@@ -1,6 +1,6 @@
 # What is new in nx-bridge
 
-## 1
+## 0.9.0
 
 The first one, for NX Redux and NextUI on TrimUI's handhelds and on Anbernic's with the H700.
 
