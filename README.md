@@ -28,8 +28,8 @@ ok clock page
 | TrimUI Smart Pro S (`tg5050`) | yes | yes |
 | Anbernic with the H700: RG28XX, RG34XX, RG35XX, RG40XX, CubeXX, SP (`h700`) | | yes |
 
-One file of about 40 kB for all of them. Version 1 has been tried on a PC only, with NextUI's own libraries for all three platforms
-and a made-up device; nobody has run it on a device yet. If you do, please say how it went.
+One file of about 40 kB for all of them. Version 1 has been tried on a PC only, with the libraries of NX Redux 2.5.1 and of
+NextUI, for all three platforms, and a made-up device; nobody has run it on a device yet. If you do, please say how it went.
 
 ## How it is used
 
