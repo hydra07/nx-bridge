@@ -347,6 +347,13 @@ def as_the_firmware_has_it():
         assert re.search(rf'^#define AUDIO_SINK_{name} {number}\b', text, re.M), f'{theirs}: AUDIO_SINK_{name} is not {number}'
 
 
+def says_its_version(program):
+    """As CHANGES.md has it, and with the number it greets with"""
+    newest = re.search(r'^## (\S+)', (HERE.parent / 'CHANGES.md').read_text(), re.M)[1]
+    said = subprocess.run([str(program), '--version'], capture_output=True, text=True).stdout
+    assert said == f'nx-bridge {newest}, speaks 1\n', said
+
+
 def main():
     as_the_firmware_has_it()
     faulthandler.dump_traceback_later(90, exit=True)  # it waits for a line that never comes
@@ -355,6 +362,7 @@ def main():
         program = compiled(folder, system)
         for part in talk, sound, clock:
             part(program, folder, system == 'NEXTUI')
+    says_its_version(program)
     anbernic(program, folder)
     newcomer(program, folder)
     program = folder / 'nx-bridge-REDUX'

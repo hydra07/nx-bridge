@@ -5,7 +5,8 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-#define VERSION 1
+#define RELEASE "0.9.0"
+#define SPEAKS 1 /* the lines: another number when a program that knows the old ones would not understand them */
 
 #define CARD "/mnt/SDCARD"
 #define SHARED CARD "/.userdata/shared"
