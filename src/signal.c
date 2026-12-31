@@ -1,8 +1,12 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* How strong the Wi-Fi is, asked of wpa_supplicant, which both systems connect with. The kernels of these devices do not tell:
- * they have neither /proc/net/wireless nor the old calls behind it. */
+ * they have neither /proc/net/wireless nor the old calls behind it.
+ *
+ * And its rest: it leaves its network, and comes back to it when it is told to. A chip that has a network listens for it ten times a
+ * second and is woken by whatever anybody in it calls out to all. Its address, and the programs that look after it, stay. */
 #include "bridge.h"
 
+#include <fcntl.h>
 #include <poll.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -13,6 +17,7 @@
 #include <unistd.h>
 
 #define ANSWER_MS 150
+#define RESTS "/tmp/nx-bridge-wifi" /* it does: for the next one, should this one be killed meanwhile */
 
 static int line = -1;
 
@@ -38,26 +43,60 @@ static bool call(void) {
 	return line >= 0;
 }
 
-/* 3, 2 or 1, divided where the systems do it for their own sign; 0: nobody says, or there is no connection. */
-int Signal_now(void) {
-	static const char question[] = "SIGNAL_POLL";
-	char answer[512];
+/* What it answers; false: nothing */
+static bool ask(const char* question, char* answer, size_t size) {
 	ssize_t got = -1;
 	if (!call())
-		return 0;
-	while (recv(line, answer, sizeof(answer), 0) > 0) /* one that came too late the last time */
+		return false;
+	while (recv(line, answer, size, 0) > 0) /* one that came too late the last time */
 		;
 	struct pollfd in = {.fd = line, .events = POLLIN};
-	if (send(line, question, sizeof(question) - 1, 0) > 0 && poll(&in, 1, ANSWER_MS) > 0)
-		got = recv(line, answer, sizeof(answer) - 1, 0);
+	if (send(line, question, strlen(question), 0) > 0 && poll(&in, 1, ANSWER_MS) > 0)
+		got = recv(line, answer, size - 1, 0);
 	if (got <= 0) { /* it was started anew: called again the next time */
 		hang_up();
-		return 0;
+		return false;
 	}
 	answer[got] = '\0';
-	const char* said = strstr(answer, "RSSI=");
+	return true;
+}
+
+/* 3, 2 or 1, divided where the systems do it for their own sign; 0: nobody says, or there is no connection. */
+int Signal_now(void) {
+	char answer[512];
+	const char* said = ask("SIGNAL_POLL", answer, sizeof(answer)) ? strstr(answer, "RSSI=") : NULL;
 	const int dbm = said ? atoi(said + 5) : 0;
 	return dbm >= 0 ? 0 : dbm >= -60 ? 3
 					  : dbm >= -70	 ? 2
 									 : 1;
+}
+
+// ------------------------------------------------------------------ its rest
+
+static bool rests;
+
+bool Wifi_can(void) {
+	return call();
+}
+
+bool Wifi_rest(bool on) {
+	char answer[64];
+	if (on == rests)
+		return true;
+	if (on) { /* said before it is done: nobody may be left without a Wi-Fi */
+		const int mark = open(at(RESTS), O_WRONLY | O_CREAT | O_CLOEXEC, 0644);
+		if (mark < 0)
+			return false;
+		close(mark);
+	}
+	const bool fine = ask(on ? "DISCONNECT" : "RECONNECT", answer, sizeof(answer)) && strncmp(answer, "OK", 2) == 0;
+	rests = fine ? on : rests; /* nobody has answered: it is asked for again the next time */
+	if (!rests)
+		(void)unlink(at(RESTS));
+	return fine;
+}
+
+void Wifi_begin(void) {
+	rests = is_file(at(RESTS));
+	(void)Wifi_rest(false);
 }

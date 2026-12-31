@@ -53,6 +53,9 @@ typedef struct {
 } Charge;
 Charge Device_charge(void);
 int Signal_now(void); /* of the Wi-Fi: 3 strong, 2, 1 weak; 0: not known, or not connected (signal.c) */
+bool Wifi_can(void);
+bool Wifi_rest(bool on); /* without its network, or in it again; false: nobody does that */
+void Wifi_begin(void);	 /* in it again, if one that was killed has left it without */
 int Device_lid(void);
 
 /* ------------------------------------------------------------- where the sound goes (sound.c) */
