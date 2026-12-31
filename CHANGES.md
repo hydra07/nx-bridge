@@ -9,6 +9,7 @@
 - The coloured lights follow the battery, the charger and the sleep, as they do in the system's own programs.
 - While the device waits to sleep deeply the processor is slow; the Smart Pro S's large cores are off the power (NX Redux).
 - Wakes the device should another one have been killed while it slept.
+- `wifi rest` and `wifi back`: the Wi-Fi leaves its network for as long as nobody needs it. It is in it again when the app ends, however it does.
 
 ## 0.9.0
 

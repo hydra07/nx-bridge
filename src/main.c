@@ -106,7 +106,7 @@ static void tell_state(bool always) {
 }
 
 static void tell_abilities(void) {
-	say("can%s%s%s%s%s", Screen_canSleep() ? " panel" : "", Clock_can() ? " clock" : "", Port_can() ? " port" : "", Keep_can() ? " keep" : "", Device_lid() >= 0 ? " lid" : "");
+	say("can%s%s%s%s%s%s", Screen_canSleep() ? " panel" : "", Clock_can() ? " clock" : "", Port_can() ? " port" : "", Keep_can() ? " keep" : "", Device_lid() >= 0 ? " lid" : "", Wifi_can() ? " wifi" : "");
 }
 
 // ------------------------------------------------------------------ what is asked
@@ -117,6 +117,7 @@ typedef enum { OK,
 			   UNKNOWN } Answer;
 
 static Answer sleep_now(void) {
+	(void)Wifi_rest(false); /* the system looks after it when it sleeps, and expects it as it was */
 	if (!Power_sleep())
 		return OFF;
 	read_slow();
@@ -148,6 +149,10 @@ static Answer do_it(const char* line) {
 		Port_set(true);
 	else if (strcmp(line, "port charge") == 0)
 		Port_set(false);
+	else if (strcmp(line, "wifi rest") == 0)
+		return Wifi_rest(true) ? OK : FAILED;
+	else if (strcmp(line, "wifi back") == 0)
+		return Wifi_rest(false) ? OK : FAILED;
 	else if (strcmp(line, "kept") == 0)
 		Keep_tell(KEPT_OTHERS);
 	else if (strcmp(line, "kept mine") == 0)
@@ -204,6 +209,7 @@ static void on_signal(int number) {
 }
 
 static void put_back(void) {
+	(void)Wifi_rest(false);
 	Clock_back();
 	Port_back();
 	if (Power_isOff())
@@ -239,6 +245,7 @@ int main(int count, char** words) {
 		InitSettingsNoApply(); /* only a client: nothing is set anew */
 	Screen_begin();
 	Power_begin();
+	Wifi_begin();
 	read_slow();
 	tell_state(true);
 	while (!ends && getppid() == starter && !ferror(out)) {

@@ -70,8 +70,8 @@ The cross is a hat (`ABS_HAT0X`, `ABS_HAT0Y`) on all of them.
 | `dim` | so many seconds without a button until the device goes to sleep; 0: never |
 | `font` | the font's file |
 
-`can` has the words `panel`, `clock`, `port`, `keep` and `lid` as far as this device has them. Asked for something it cannot do, it
-does nothing and says `ok`; only `keep` fails.
+`can` has the words `panel`, `clock`, `port`, `keep`, `lid` and `wifi` as far as this device has them. Asked for something it cannot do, it
+does nothing and says `ok`; only `keep` and `wifi` fail.
 
 ### What `state` says
 
@@ -106,6 +106,7 @@ does nothing and says `ok`; only `keep` fails.
 | `clock rest`, `page`, `most`, `1416`, `back` | how fast the processor goes: for a page that does nothing; for one that moves; for as much as there is; held at so many MHz; as it was found |
 | `pace 500` | how often it looks for changes, in ms (50 to 5000; 100 at first). From 250 on it also looks at the battery less often |
 | `port dac`, `port charge` | the Brick's bottom USB-C port as one for a DAC. `port` in `state` is then `charger` (something charges through it: unplug it), `ready`, `connected` or `failed`; `off` when it is for charging |
+| `wifi rest`, `wifi back` | the Wi-Fi leaves its network and joins it again, which takes it some seconds: for an app that needs no net for a good while. Its address stays |
 | `sleep` | to sleep, as the firmware does it: dark at once, deep after the time set in its settings. `ok sleep` when somebody has woken it. `off sleep`: it could not, and is being switched off; your app has to end |
 | `off` | switches the device off, once your app has ended |
 

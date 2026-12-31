@@ -471,6 +471,64 @@ def wifi(program, folder):
             b.process.wait(timeout=5)
 
 
+def wifi_rests(program, folder):
+    """It leaves its network when it is told to, and is in it again whatever happens: asked for, at the end, and after one that was killed"""
+    b = Bridge(program, folder)
+    place = b.root / 'etc/wifi/sockets/wlan0'
+    place.parent.mkdir(parents=True)
+    heard = []
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as station:
+        station.bind(str(place))
+        station.settimeout(20)
+
+        def answer():
+            while True:
+                try:
+                    question, whose = station.recvfrom(100)
+                except (OSError, TimeoutError):
+                    return
+                if question == b'end':
+                    return
+                if question != b'SIGNAL_POLL':
+                    heard.append(question.decode())
+                station.sendto(b'RSSI=-50\n' if question == b'SIGNAL_POLL' else b'OK\n', whose)
+
+        thread = threading.Thread(target=answer)
+        thread.start()
+        b.begin()
+        assert 'wifi' in b.first[4].split(), b.first[4]
+        b.ask('wifi back')
+        assert not heard
+        b.ask('wifi rest')
+        b.ask('wifi rest')
+        assert heard == ['DISCONNECT'] and (b.root / 'tmp/nx-bridge-wifi').exists()
+        b.ask('wifi back')
+        assert heard == ['DISCONNECT', 'RECONNECT'] and not (b.root / 'tmp/nx-bridge-wifi').exists()
+        b.ask('wifi rest')
+        b.process.stdin.close()  # as when the app has died
+        b.process.wait(timeout=5)
+        assert heard[2:] == ['DISCONNECT', 'RECONNECT']
+        b.begin()
+        b.ask('wifi rest')
+        b.process.kill()
+        b.process.wait(timeout=5)
+        assert heard[4:] == ['DISCONNECT']
+        b.begin()
+        b.ask('state')
+        assert heard[5:] == ['RECONNECT'] and not (b.root / 'tmp/nx-bridge-wifi').exists()
+        b.process.stdin.close()
+        b.process.wait(timeout=5)
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as end:
+            end.sendto(b'end', str(place))
+        thread.join(timeout=5)
+    assert len(heard) == 6, heard
+    b = Bridge(program, folder).begin()  # nobody is there
+    assert 'wifi' not in b.first[4].split()
+    b.ask('wifi rest', 'failed')
+    b.process.stdin.close()
+    b.process.wait(timeout=5)
+
+
 def as_the_firmware_has_it():
     """What src/msettings.h says of the settings library, against NX Redux's header, if there is a copy of NX Redux (NX_ROOT)"""
     theirs = pathlib.Path(os.environ.get('NX_ROOT', '/nowhere')) / 'workspace/tg5040/libmsettings/msettings.h'
@@ -505,6 +563,7 @@ def main():
     charge(program, folder)
     chip(program, folder)
     wifi(program, folder)
+    wifi_rests(program, folder)
     lamps(program, folder)
     port(program, folder)
     keep(program, folder)
