@@ -4,6 +4,7 @@
 
 - Says how strong the Wi-Fi is (`signal`).
 - Says that the device's own sound chip may be opened without the mixer (`chip`).
+- Says of a USB DAC that it has no volume of its own (`fixed`), so that an app can do it.
 - `charging` is what the system's own sign says: only with a cable, and not when it is full.
 - The coloured lights follow the battery, the charger and the sleep, as they do in the system's own programs.
 - While the device waits to sleep deeply the processor is slow; the Smart Pro S's large cores are off the power (NX Redux).
