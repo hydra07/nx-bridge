@@ -5,7 +5,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-#define RELEASE "0.9.1"
+#define RELEASE "0.9.2"
 #define SPEAKS 1 /* the lines: another number when a program that knows the old ones would not understand them */
 
 #define CARD "/mnt/SDCARD"
