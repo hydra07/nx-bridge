@@ -5,7 +5,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-#define RELEASE "0.9.0"
+#define RELEASE "0.9.1"
 #define SPEAKS 1 /* the lines: another number when a program that knows the old ones would not understand them */
 
 #define CARD "/mnt/SDCARD"
@@ -52,6 +52,7 @@ typedef struct {
 	int lid; /* 1 open, 0 closed; -1: it has none */
 } Charge;
 Charge Device_charge(void);
+int Signal_now(void); /* of the Wi-Fi: 3 strong, 2, 1 weak; 0: not known, or not connected (signal.c) */
 int Device_lid(void);
 
 /* ------------------------------------------------------------- where the sound goes (sound.c) */
@@ -59,6 +60,7 @@ int Device_lid(void);
 typedef struct {
 	const char *out, *route;
 	int card; /* of a DAC; else -1 */
+	int chip; /* the card of the device's own chip, while that is heard and may be opened without the system's mixer; else -1 */
 	char rates[96], name[96];
 	bool taken; /* another program has it open */
 } Sound;

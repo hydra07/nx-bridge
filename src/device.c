@@ -133,10 +133,14 @@ int Device_lid(void) {
 	return Device_chip() == CHIP_H700 ? number_of(at(BATTERY "hallkey"), -1) : -1;
 }
 
+/* Charging is what the systems call so, or an app's sign says other than theirs: there is a cable, and the driver counts how
+ * long it takes. Full is not charging. What does not count is asked what it does. */
 Charge Device_charge(void) {
-	char status[32];
+	char status[32] = "";
 	Charge now = {.battery = number_of(at(BATTERY "capacity"), -1), .fed = number_of(at(CHARGER), 0) != 0, .lid = Device_lid()};
-	(void)text_of(at(BATTERY "status"), status, sizeof(status));
-	now.charging = strcmp(status, "Charging") == 0 || strcmp(status, "Full") == 0;
+	const int left = number_of(at(BATTERY "time_to_full_now"), -1);
+	if (left < 0)
+		(void)text_of(at(BATTERY "status"), status, sizeof(status));
+	now.charging = now.fed && !Port_isFedByUs() && (left > 0 || strcmp(status, "Charging") == 0);
 	return now;
 }

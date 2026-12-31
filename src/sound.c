@@ -20,7 +20,7 @@
 #define TAKEN "/tmp/trimui_music/audio-open" /* with NX Redux: which program has the sound open */
 #define USUAL "48000"
 
-static Sound now = {.out = "speaker", .route = "default", .card = -1, .rates = USUAL};
+static Sound now = {.out = "speaker", .route = "default", .card = -1, .chip = -1, .rates = USUAL};
 
 /* By anybody else than whoever has started this. A program that died with it open does not count. */
 static bool is_taken(void) {
@@ -105,6 +105,15 @@ static void name_of_card(int card, char* out, size_t size) {
 		}
 	if (file)
 		fclose(file);
+}
+
+/* The systems mix all sound to 48 kHz and 16 bits. The chip under it takes more: that of the A133 44.1, 48, 96 and 192 kHz with
+ * 24 bits (tried on a Brick; it says yes to any other rate, and then refuses it). Whoever is the only one to be heard may open
+ * "hw:0,0" itself. Of the other chips nobody has tried it yet. */
+static int own_chip(const char* out) {
+	char id[32];
+	const bool heard = strcmp(out, "speaker") == 0 || strcmp(out, "headphones") == 0;
+	return heard && Device_chip() == CHIP_A133 && text_of(at("/proc/asound/card0/id"), id, sizeof(id)) && strcmp(id, "audiocodec") == 0 ? 0 : -1;
 }
 
 // ------------------------------------------------------------------ a headset by Bluetooth
@@ -197,6 +206,7 @@ const Sound* Sound_now(void) {
 	known = true;
 	written = info.st_mtim;
 	now.out = out;
+	now.chip = own_chip(out);
 	now.card = -1;
 	now.name[0] = '\0';
 	now.route = has_music_route() ? "nx_music" : "default";
