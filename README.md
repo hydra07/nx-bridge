@@ -28,7 +28,7 @@ ok clock page
 | TrimUI Smart Pro S (`tg5050`) | yes | yes |
 | Anbernic with the H700: RG28XX, RG34XX, RG35XX, RG40XX, CubeXX, SP (`h700`) | | yes |
 
-One file of about 50 kB for all of them. It was tried on a TrimUI Brick with NX Redux 2.5.1, in an early state of 0.9.1. All the rest has been tried on a PC only:
+One file of about 50 kB for all of them. It was tried on a TrimUI Brick with NX Redux 2.5.1. All the rest has been tried on a PC only:
 with the libraries of NX Redux and of NextUI for all three platforms, and a made-up device. If you run it on another one, please say how it went.
 
 [Get it](https://github.com/hydra07/nx-bridge/releases/latest), put it beside your program, and start it from there. `nx-bridge --version` says which
