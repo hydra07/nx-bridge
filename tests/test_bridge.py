@@ -2,14 +2,15 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """nx-bridge on a PC, with a made-up device in a folder: what it says of it, that a change is told by itself, that everything
 asked for reaches the kernel's files or the settings library, and that it puts all of it back, however it ends.
-Sleep in memory and switching off are not asked for here."""
+Sleep in memory and switching off are not asked for here, only the sleep before it."""
 import faulthandler
 import os
 import pathlib
 import re
 import shutil
-import socket
 import signal
+import socket
+import struct
 import subprocess
 import tempfile
 import threading
@@ -68,7 +69,7 @@ class Bridge:
             self.put(CPU % core + name, f'{text}\n')
 
     def clock(self, core=0):
-        return self.has(CPU % core + 'scaling_governor'), *(int(self.has(CPU % core + f'scaling_{end}_freq')) // 1000 for end in ('min', 'max'))
+        return self.has(CPU % core + 'scaling_governor'), *(int(self.has(CPU % core + f'scaling_{end}_freq') or 0) // 1000 for end in ('min', 'max'))
 
     def begin(self):
         self.called.unlink(missing_ok=True)
@@ -213,10 +214,94 @@ def clock(program, folder, nextui):
     b = Bridge(program, folder, PLATFORM='tg5050', DEVICE='smartpros')  # two kinds of cores; NX Redux lets the larger ones rest
     b.clocks(0, 'schedutil', 408, 672, 1008, 1200, 1416)
     b.clocks(4, 'schedutil', 408, 1008, 2160, most=408)
+    b.put('sys/devices/system/cpu/cpu4/online', '1\n')
+    b.put('sys/devices/system/cpu/cpu5/online', '0\n')
     b.begin().ask('clock page')
     assert b.clock() == ('schedutil', 1008, 1416) and b.clock(4) == ('schedutil', 408, 408)
+    cores = [b.has(f'sys/devices/system/cpu/cpu{n}/online') for n in (4, 5)]
+    assert cores == ['1' if nextui else '0', '0'], cores  # off the power, where the system turns it on again itself
     b.process.stdin.close()
-    assert b.ended() == 0 and b.clock() == ('schedutil', 408, 1416)
+    assert b.ended() == 0 and b.clock() == ('schedutil', 408, 1416) and b.has('sys/devices/system/cpu/cpu4/online') == '1' and b.has('sys/devices/system/cpu/cpu5/online') == '0'
+
+
+LAMPS = 'sys/class/led_anim/'
+ZONES = 'f1', 'f2', 'm', 'lr'
+
+
+def lamps_of(b):
+    """What a light is told: how bright, and each zone's effect, colour and how often"""
+    return (b.has(LAMPS + 'max_scale'), b.has(LAMPS + 'max_scale_f1f2'),
+            *(' '.join(b.has(f'{LAMPS}effect_{what}{zone}') for what in ('', 'rgb_hex_', 'cycles_', 'duration_')) for zone in ('f1', 'm')))
+
+
+def with_lamps(program, folder, **env):
+    b = Bridge(program, folder, **env)
+    for scale in '', '_lr', '_f1f2':
+        b.put(LAMPS + 'max_scale' + scale, 'as it was')
+    for what in '', 'rgb_hex_', 'cycles_', 'duration_':
+        for zone in ZONES:
+            b.put(f'{LAMPS}effect_{what}{zone}', 'as it was')
+    b.put('mnt/SDCARD/.userdata/shared/ledsettings_brick.txt', '[FN 1 key]\neffect=1\ncolor1=0x112233\nspeed=700\nbrightness=40\ninbrightness=60\n\n'
+          '[FN 2 key]\neffect=9\ncolor1=0xABCDEF\nbrightness=10\n\n[Topbar]\neffect=6\ncolor1=0x445566\nspeed=900\nbrightness=0\ninbrightness=30\n')
+    b.put('mnt/SDCARD/.userdata/shared/minuisettings.txt', 'fnLeds=1\nsuspendTimeout=0\n')
+    return b
+
+
+UNTOUCHED = ('as it was',) * 2 + ('as it was as it was as it was as it was',) * 2
+USUAL = '0', '40', '1 112233 -1 700', '0 445566 -1 900'
+
+
+def lamps(program, folder):
+    """The coloured lights say how the battery is, and nothing is written as long as nothing has changed. The state is looked at
+    again when it has slept, so that the test need not wait."""
+    b = with_lamps(program, folder)
+    b.put(BATTERY + 'time_to_full_now', '5400\n')
+    os.mkfifo(b.root / 'power')  # the power button
+    (b.root / 'dev/input').mkdir(parents=True)
+    (b.root / 'dev/input/event0').symlink_to(b.root / 'power')
+    b.clocks(0, 'performance', 408, 816, 1008, 2000)
+    b.begin().ask('clock page')
+    assert lamps_of(b) == UNTOUCHED
+
+    def sleeps(asleep, awake, meanwhile=lambda: None, clock=('schedutil', 408, 816)):
+        b.process.stdin.write('sleep\n')
+        b.process.stdin.flush()
+        # with the lights it begins to wait for the button; nobody has the other end of it before
+        for _ in range(1000):
+            if lamps_of(b) == asleep and (b.root / 'tmp/nx-bridge-asleep').exists() and 'raw volume 0' in b.calls() and b.clock() == clock:
+                break
+            time.sleep(0.02)
+        assert lamps_of(b) == asleep, (lamps_of(b), asleep)
+        assert b.clock() == clock
+        meanwhile()
+        with open(b.root / 'power', 'wb', buffering=0) as button:
+            for down in 1, 0:
+                button.write(struct.pack('qqHHi', 0, 0, 1, 116, down))
+            while not b.says().startswith('ok sleep'):
+                pass
+        assert lamps_of(b) == awake, (lamps_of(b), awake)
+        assert b.clock() == ('schedutil', 1008, 1008) and not (b.root / 'tmp/nx-bridge-asleep').exists()
+        assert b.calls()[-2:] == ['light 5', 'volume 8']
+
+    dark, charging = ('30', '60', '2 112233 5 700', '2 445566 5 900'), ('30', '60', '2 00FF00 -1 700', '2 00FF00 -1 900')
+    sleeps(dark, USUAL)
+    sleeps(dark, charging, lambda: b.put(CHARGER, '1\n'))
+    sleeps(charging, ('30', '60', '3 FF3300 -1 700', '3 FF3300 -1 900'), lambda: (b.put(CHARGER, '0\n'), b.put(BATTERY + 'capacity', '15\n')))
+    b.put(BATTERY + 'capacity', '5\n')
+    empty = '30', '60', '3 FF0000 -1 700', '3 FF0000 -1 900'
+    sleeps(empty, empty, lambda: b.is_set(switch=1))  # the switch on the side is not worth more than that
+    b.put(BATTERY + 'capacity', '80\n')
+    off = '0', '0', '0 112233 -1 700', '0 445566 -1 900'
+    sleeps(off, USUAL, lambda: b.is_set())
+    b.put('tmp/leds_disabled', '')  # the user has turned them off
+    sleeps(off, off)
+    b.process.kill()
+    b.ended()
+    b.put('tmp/nx-bridge-asleep', '')  # as if it had been killed while it slept: the next one wakes the device
+    b.begin()
+    assert b.calls() == ['init 0', 'raw light 8', 'light 5', 'volume 8'] and not (b.root / 'tmp/nx-bridge-asleep').exists()
+    b.process.stdin.close()
+    b.process.wait(timeout=5)
 
 
 def anbernic(program, folder):
@@ -273,8 +358,7 @@ def port(program, folder):
         b.until(port='ready')
         assert b.has(PORT + 'otg_role') == 'usb_host' and (b.root / 'tmp/nx-usb-dac-port').exists()
         world['dac'] = True
-        state = b.until(port='connected')
-        assert state['port_name'] == 'A%20DAC' and state['stay'] == '0'  # it is its own 5 V, no charger
+        b.until(port='connected', port_name='A%20DAC', stay='0')  # it is its own 5 V, no charger
         b.ask('light 0')  # what is connected goes on in the dark
         time.sleep(0.3)
         assert b.words(b.ask('state')[-1])['port'] == 'connected'
@@ -421,6 +505,7 @@ def main():
     charge(program, folder)
     chip(program, folder)
     wifi(program, folder)
+    lamps(program, folder)
     port(program, folder)
     keep(program, folder)
     shutil.rmtree(folder)

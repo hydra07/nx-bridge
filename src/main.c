@@ -41,6 +41,7 @@
 #define CHARGE_MS 5000		 /* so often the battery is looked at: it takes its driver a moment */
 #define CHARGE_DARK_MS 30000 /* and so often when nobody sees it */
 #define SLOW_MS 250			 /* whoever wants changes no sooner has a dark screen */
+#define DARK_SLACK_NS 100000000UL
 
 static FILE* out; /* what is said; stdout itself is for the settings library and the programs it calls, and nobody reads it */
 static int pace_ms = 100;
@@ -68,6 +69,7 @@ static void read_slow(void) {
 	slow.charge = Device_charge();
 	slow.signal = Signal_now();
 	slow.looked = now_ms();
+	Lamps_follow(&slow.charge, false);
 }
 
 static void tell_state(bool always) {
@@ -78,6 +80,7 @@ static void tell_state(bool always) {
 		slow.charge = Device_charge();
 		slow.signal = pace_ms > SLOW_MS ? slow.signal : Signal_now(); /* a sign that nobody sees */
 		slow.looked = now_ms();
+		Lamps_follow(&slow.charge, false);
 	} else if (slow.charge.lid >= 0)
 		slow.charge.lid = Device_lid();
 	const Sound* sound = Sound_now();
@@ -137,10 +140,11 @@ static Answer do_it(const char* line) {
 		Screen_panel(value != 0);
 	else if (sscanf(line, "clock %15s", word) == 1)
 		return Clock_set(word) ? OK : UNKNOWN;
-	else if (sscanf(line, "pace %d", &value) == 1)
+	else if (sscanf(line, "pace %d", &value) == 1) {
 		pace_ms = value < 50 ? 50 : value > 5000 ? 5000
 												 : value;
-	else if (strcmp(line, "port dac") == 0)
+		prctl(PR_SET_TIMERSLACK, pace_ms > SLOW_MS ? DARK_SLACK_NS : 0UL); /* the kernel may wait for something else that wakes the processor; 0: as usual */
+	} else if (strcmp(line, "port dac") == 0)
 		Port_set(true);
 	else if (strcmp(line, "port charge") == 0)
 		Port_set(false);
@@ -234,6 +238,7 @@ int main(int count, char** words) {
 	else
 		InitSettingsNoApply(); /* only a client: nothing is set anew */
 	Screen_begin();
+	Power_begin();
 	read_slow();
 	tell_state(true);
 	while (!ends && getppid() == starter && !ferror(out)) {

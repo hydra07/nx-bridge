@@ -25,6 +25,8 @@ typedef struct {
 static Policy all[4]; /* one for each kind of core; the first is the one apps run on */
 static int policies = -1;
 static bool changed;
+static char asked[16];				  /* the last word; "": none, or it was given back */
+static int resting[4], resting_count; /* the larger cores that have no power now */
 
 static int by_size(const void* a, const void* b) {
 	return *(const int*)a - *(const int*)b;
@@ -88,6 +90,22 @@ static void let_kernel_choose(const Policy* p) {
 		(void)put(at("%s/scaling_governor", p->folder), "schedutil");
 }
 
+/* The Smart Pro S has a few large cores beside the small ones. NX Redux's own launcher takes theirs off the power while its
+ * pages are seen, for one that only waits at its lowest clock keeps it; it turns them on before every program and again after
+ * it, so nothing is lost should this one be killed. NextUI does not, so there they are left alone. */
+static void rest_large_cores(void) {
+	if (Device_chip() != CHIP_A523 || Device_hasNextUI())
+		return;
+	for (int core = 4; core < 8; core++)
+		if (number_of(at("/sys/devices/system/cpu/cpu%d/online", core), 0) == 1 && put(at("/sys/devices/system/cpu/cpu%d/online", core), "0"))
+			resting[resting_count++] = core;
+}
+
+static void wake_large_cores(void) {
+	while (resting_count)
+		(void)put(at("/sys/devices/system/cpu/cpu%d/online", resting[--resting_count]), "1");
+}
+
 bool Clock_set(const char* how) {
 	const int held = atoi(how);
 	if (strcmp(how, "back") == 0) {
@@ -98,11 +116,14 @@ bool Clock_set(const char* how) {
 		return false;
 	if (!Clock_can())
 		return true;
+	snprintf(asked, sizeof(asked), "%s", how);
 	const Policy* p = &all[0];
 	const int least = p->steps[0], most = p->steps[p->count - 1], page = step_from(p, PAGE_MHZ);
-	if (!changed)
+	if (!changed) {
 		for (int i = 0; i < policies; i++)
 			let_kernel_choose(&all[i]);
+		rest_large_cores();
+	}
 	changed = true;
 	if (held > 0)
 		range(p, step_from(p, held), step_from(p, held));
@@ -115,7 +136,18 @@ bool Clock_set(const char* how) {
 	return true;
 }
 
+void Clock_sleep(bool on) {
+	static char before[sizeof(asked)];
+	if (on) {
+		memcpy(before, asked, sizeof(before));
+		(void)Clock_set("rest");
+	} else
+		(void)Clock_set(before[0] ? before : "back");
+}
+
 void Clock_back(void) {
+	wake_large_cores(); /* first: without its cores there is no clock to set */
+	asked[0] = '\0';
 	for (int i = 0; changed && i < policies; i++) {
 		range(&all[i], all[i].lowest, all[i].highest);
 		(void)put(at("%s/scaling_governor", all[i].folder), all[i].governor);
