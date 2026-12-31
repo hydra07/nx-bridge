@@ -8,6 +8,7 @@ import os
 import pathlib
 import re
 import shutil
+import socket
 import signal
 import subprocess
 import tempfile
@@ -335,6 +336,57 @@ def keep(program, folder):
     assert b.ended() == 0
 
 
+def chip(program, folder):
+    """The device's own sound chip may be opened by itself: that of the A133, and only while it is what is heard"""
+    for platform, card, sink, says in (('tg5040', 'audiocodec', 0, '0'), ('tg5040', 'audiocodec', 1, None), ('tg5040', 'other', 0, None), ('tg5050', 'audiocodec', 0, None)):
+        b = Bridge(program, folder, PLATFORM=platform)
+        b.put('proc/asound/card0/id', card + '\n')
+        b.is_set(sink=sink)
+        b.begin()
+        assert b.words(b.first[5]).get('chip') == says, (platform, card, sink, b.first[5])
+        b.process.stdin.close()
+        b.process.wait(timeout=5)
+
+
+def charge(program, folder):
+    """Charging is what the systems call so: a cable, and a time until it is full. A driver without that is asked what it does."""
+    for cable, left, status, says in ((1, 5400, 'Charging', 1), (0, 5400, 'Charging', 0), (1, 0, 'Full', 0), (1, None, 'Charging', 1), (0, None, 'Charging', 0),
+                                      (1, None, 'Full', 0)):
+        b = Bridge(program, folder)
+        b.put(CHARGER, f'{cable}\n')
+        b.put(BATTERY + 'status', status + '\n')
+        if left is not None:
+            b.put(BATTERY + 'time_to_full_now', f'{left}\n')
+        b.begin()
+        assert b.words(b.first[5])['charging'] == str(says), (cable, left, status)
+        b.process.stdin.close()
+        b.process.wait(timeout=5)
+
+
+def wifi(program, folder):
+    """The Wi-Fi's strength, from a stand-in for wpa_supplicant; without one nothing is said of it"""
+    for says, bars in ((b'RSSI=-42\nLINKSPEED=72\n', '3'), (b'RSSI=-66\n', '2'), (b'RSSI=-80\n', '1'), (b'FAIL\n', None), (None, None)):
+        b = Bridge(program, folder)
+        place = b.root / 'etc/wifi/sockets/wlan0'
+        place.parent.mkdir(parents=True)
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as station:
+            station.bind(str(place))
+
+            def answer(says=says):
+                question, whose = station.recvfrom(100)
+                assert question == b'SIGNAL_POLL'
+                if says:
+                    station.sendto(says, whose)
+
+            thread = threading.Thread(target=answer)
+            thread.start()
+            b.begin()
+            thread.join(timeout=5)
+            assert b.words(b.first[5]).get('signal') == bars, (says, b.first[5])
+            b.process.stdin.close()
+            b.process.wait(timeout=5)
+
+
 def as_the_firmware_has_it():
     """What src/msettings.h says of the settings library, against NX Redux's header, if there is a copy of NX Redux (NX_ROOT)"""
     theirs = pathlib.Path(os.environ.get('NX_ROOT', '/nowhere')) / 'workspace/tg5040/libmsettings/msettings.h'
@@ -366,6 +418,9 @@ def main():
     anbernic(program, folder)
     newcomer(program, folder)
     program = folder / 'nx-bridge-REDUX'
+    charge(program, folder)
+    chip(program, folder)
+    wifi(program, folder)
     port(program, folder)
     keep(program, folder)
     shutil.rmtree(folder)

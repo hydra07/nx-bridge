@@ -1,5 +1,11 @@
 # What is new in nx-bridge
 
+## 0.9.1
+
+- Says how strong the Wi-Fi is (`signal`).
+- Says that the device's own sound chip may be opened without the mixer (`chip`).
+- `charging` is what the system's own sign says: only with a cable, and not when it is full.
+
 ## 0.9.0
 
 The first one, for NX Redux and NextUI on TrimUI's handhelds and on Anbernic's with the H700.

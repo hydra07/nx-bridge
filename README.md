@@ -84,8 +84,10 @@ does nothing and says `ok`; only `keep` fails.
 | `route` | the device to open with ALSA for music |
 | `rates` | the sample rates that way takes without converting, in Hz |
 | `card`, `name` | of a USB DAC: its number, for `hw:N`, and what it is called |
+| `chip` | the card of the device's own sound chip, while it is what is heard: `hw:0,0` may be opened without the system's mixer, which makes 48 kHz and 16 bits of everything. The chip takes 44.1, 48, 96 and 192 kHz with 24 bits. Only there where that was tried (TrimUI with the A133) |
 | `taken` | 1: another program has the sound open, such as NX Redux's own player |
-| `battery`, `charging` | per cent (-1: not known); 1 on a charger |
+| `battery`, `charging` | per cent (-1: not known); 1 while it is being charged, as the system's own sign has it: not when it is full |
+| `signal` | of the Wi-Fi: 3 strong, 2, 1 weak; not there without a connection, or when nobody can say |
 | `stay` | 1: it is on a charger, and the user wants it to stay awake there |
 | `elsewhere` | 1: the picture is on a television |
 | `lid` | of one that folds: 1 open, 0 closed |
@@ -141,6 +143,7 @@ NX Redux's own header.
 | In `src` | |
 |---|---|
 | `main.c` | the lines, and the loop |
+| `signal.c` | how strong the Wi-Fi is |
 | `device.c` | which device it is: **a new one is a row in its table**; buttons, theme, battery, lid |
 | `sound.c`, `screen.c`, `clock.c`, `port.c`, `power.c`, `keep.c` | one thing each |
 

@@ -59,12 +59,14 @@ void say(const char* format, ...) {
 static struct {
 	bool stays_awake; /* the user wants that on a charger. Read when it begins and after a sleep: elsewhere it cannot be changed meanwhile */
 	Charge charge;
+	int signal;
 	long long looked;
 } slow;
 
 static void read_slow(void) {
 	slow.stays_awake = setting("keepAwakeUSB", 0) || setting("keepAwakeWhenUSB", 0);
 	slow.charge = Device_charge();
+	slow.signal = Signal_now();
 	slow.looked = now_ms();
 }
 
@@ -74,6 +76,7 @@ static void tell_state(bool always) {
 	char now[1400], more[700] = "", device[64]; /* names may be three times as long as they are */
 	if (now_ms() - slow.looked >= (pace_ms > SLOW_MS ? CHARGE_DARK_MS : CHARGE_MS)) {
 		slow.charge = Device_charge();
+		slow.signal = pace_ms > SLOW_MS ? slow.signal : Signal_now(); /* a sign that nobody sees */
 		slow.looked = now_ms();
 	} else if (slow.charge.lid >= 0)
 		slow.charge.lid = Device_lid();
@@ -82,6 +85,10 @@ static void tell_state(bool always) {
 	size_t length = 0;
 	if (sound->card >= 0)
 		length += (size_t)snprintf(more + length, sizeof(more) - length, " card=%d name=%s", sound->card, coded(sound->name));
+	if (sound->chip >= 0)
+		length += (size_t)snprintf(more + length, sizeof(more) - length, " chip=%d", sound->chip);
+	if (slow.signal > 0)
+		length += (size_t)snprintf(more + length, sizeof(more) - length, " signal=%d", slow.signal);
 	if (slow.charge.lid >= 0)
 		length += (size_t)snprintf(more + length, sizeof(more) - length, " lid=%d", slow.charge.lid);
 	if (Port_can())
@@ -210,6 +217,7 @@ int main(int count, char** words) {
 	if (!out || !freopen("/dev/null", "w", stdout))
 		return 1;
 	setvbuf(out, NULL, _IOLBF, 0);
+	(void)!chdir("/"); /* what the system's scripts start after a sleep stays, and would hold on to the app's folder */
 	signal(SIGPIPE, SIG_IGN);
 	sigaction(SIGTERM, &end, NULL);
 	sigaction(SIGINT, &end, NULL);
