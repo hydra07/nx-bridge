@@ -1,5 +1,10 @@
 # What is new in nx-bridge
 
+## 0.9.2
+
+- The panel sleeps every time it is asked to. On the A133 it only did for the first program that asked since the device was started: the kernel counts who needs the
+  display, and one request too many was never taken back.
+
 ## 0.9.1
 
 - Says how strong the Wi-Fi is (`signal`).

@@ -11,10 +11,14 @@
 
 #include "msettings.h"
 
-/* The display driver of Allwinner's 4.9 kernel, as the Brick has it: blanking is refused until it is allowed, and the first
- * request to unblank since the device was started is passed over, so there is one before the first sleep. */
+/* The display driver of Allwinner's 4.9 kernel, as the Brick has it. Blanking is refused until it is allowed. The kernel counts
+ * who needs the display, from the start of the device on and over all programs: one more with every request to unblank (but
+ * the first may be passed over), one less with every one to blank, and it goes to sleep, five seconds later, only when
+ * nobody is left. A request too many, and it never sleeps again until the device is started anew. */
 #define DISP_BLANK 0x0C
 #define ALLOWED "/sys/class/disp/disp/attr/runtime_enable"
+#define NEEDED "/sys/devices/platform/soc/6000000.disp/power/runtime_usage"
+#define NEEDED_MOST 100
 #define MARK "/tmp/nx-bridge-panel" /* it sleeps: for the next one, should this one be killed meanwhile */
 /* Anbernic's */
 #define BLANK "/sys/class/graphics/fb0/blank"
@@ -31,22 +35,30 @@ static bool blank(bool on) {
 	return fine;
 }
 
+/* By so many: by one, which is us, or by nobody. */
+static bool is_needed(int by) {
+	if (!is_file(at(NEEDED)))
+		return blank(!by);
+	int now = number_of(at(NEEDED), by);
+	for (int i = 0; i < NEEDED_MOST && now != by; i++, now = number_of(at(NEEDED), by))
+		if (!blank(now > by))
+			return false;
+	return now == by;
+}
+
 bool Screen_canSleep(void) {
 	return Device_chip() == CHIP_H700 || (Device_chip() == CHIP_A133 && access(at(ALLOWED), W_OK) == 0);
 }
 
 static void sleep_panel(void) {
-	static bool asked;
 	if (sleeps || !Screen_canSleep() || Device_chip() != CHIP_A133 || !put(at(ALLOWED), "1"))
 		return;
-	if (!asked)
-		(void)blank(false);
-	asked = true;
 	const int mark = open(at(MARK), O_WRONLY | O_CREAT | O_CLOEXEC, 0644);
 	if (mark >= 0)
 		close(mark);
-	sleeps = blank(true);
+	sleeps = is_needed(1) && is_needed(0); /* it is asked only when the last one goes */
 	if (!sleeps) {
+		(void)is_needed(1);
 		(void)put(at(ALLOWED), "0");
 		(void)unlink(at(MARK));
 	}
@@ -56,7 +68,7 @@ static void wake_panel(void) {
 	if (!sleeps)
 		return;
 	sleeps = false;
-	(void)blank(false);
+	(void)is_needed(1);
 	(void)put(at(ALLOWED), "0");
 	(void)unlink(at(MARK));
 }
@@ -94,8 +106,7 @@ void Screen_light(bool on) {
 void Screen_begin(void) {
 	if (!is_file(at(MARK)) || Device_chip() != CHIP_A133 || !put(at(ALLOWED), "1"))
 		return;
-	(void)blank(false); /* this may be the one that is passed over */
-	(void)blank(false);
+	(void)is_needed(1);
 	(void)put(at(ALLOWED), "0");
 	(void)unlink(at(MARK));
 	Screen_light(true);

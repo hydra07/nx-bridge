@@ -304,6 +304,44 @@ def lamps(program, folder):
     b.process.wait(timeout=5)
 
 
+def panel(program, folder):
+    """It sleeps when nobody needs it, in every program that asks for it since the device was started, also after others who asked once too
+    often and after one that was killed; and somebody needs it, once, as soon as it is seen."""
+    b = Bridge(program, folder)
+    allowed, needed = 'sys/class/disp/disp/attr/runtime_enable', 'sys/devices/platform/soc/6000000.disp/power/runtime_usage'
+    b.put('dev/disp', '')
+    b.put(allowed, '0\n')
+    b.put(needed, '0\n')
+    how = lambda: (int(b.has(needed)), b.has(allowed)[0])
+    for others in 0, 0, 10, -2:
+        b.put(needed, f'{int(b.has(needed)) + others}\n')
+        b.begin()
+        for _ in range(3):
+            b.ask('light 0')
+            b.ask('panel 0')
+            assert how() == (0, '1'), (others, how())
+            b.ask('panel 0')
+            assert how() == (0, '1')
+            b.ask('light 1')
+            assert how() == (1, '0'), (others, how())
+        b.ask('panel 0')
+        b.process.terminate()
+        assert b.ended() == 0 and how() == (1, '0')
+    b.begin().ask('panel 0')
+    b.process.kill()
+    b.ended()
+    assert how() == (0, '1') and (b.root / 'tmp/nx-bridge-panel').exists()
+    b.begin()
+    assert how() == (1, '0') and not (b.root / 'tmp/nx-bridge-panel').exists()
+    b.process.terminate()
+    assert b.ended() == 0
+    (b.root / needed).unlink()  # a kernel that does not say it
+    b.begin().ask('panel 0')
+    assert b.has(allowed) == '0'
+    b.process.terminate()
+    assert b.ended() == 0
+
+
 def anbernic(program, folder):
     b = Bridge(program, folder, PLATFORM='h700', DEVICE='rg35xxsp')
     b.put(BATTERY + 'hallkey', '1\n')
@@ -542,10 +580,10 @@ def as_the_firmware_has_it():
 
 
 def says_its_version(program):
-    """As CHANGES.md has it, and with the number it greets with"""
-    newest = re.search(r'^## (\S+)', (HERE.parent / 'CHANGES.md').read_text(), re.M)[1]
+    """As CHANGES.md has it, whose first one may be the next, and with the number it greets with"""
+    newest = re.findall(r'^## (\S+)', (HERE.parent / 'CHANGES.md').read_text(), re.M)[:2]
     said = subprocess.run([str(program), '--version'], capture_output=True, text=True).stdout
-    assert said == f'nx-bridge {newest}, speaks 1\n', said
+    assert said in [f'nx-bridge {version}, speaks 1\n' for version in newest], said
 
 
 def main():
@@ -557,6 +595,7 @@ def main():
         for part in talk, sound, clock:
             part(program, folder, system == 'NEXTUI')
     says_its_version(program)
+    panel(program, folder)
     anbernic(program, folder)
     newcomer(program, folder)
     program = folder / 'nx-bridge-REDUX'
