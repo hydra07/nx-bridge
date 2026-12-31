@@ -121,6 +121,11 @@ And for music that goes on without your app, in games too, which NX Redux has a 
 - **Battery.** NextUI starts every app with the processor held at its highest clock and voltage. Here the kernel chooses within a
   range that fits what the app is doing: up to about 1 GHz these chips need no more voltage than at their slowest.
 - **The dark.** Turning the backlight off leaves the panel and the display engine working, sixty times a second, for nobody.
+- **The lights.** Around the keys and sticks of TrimUI's devices they say that it is charged, that the battery is low, and that it
+  sleeps. In both systems each program does that for itself; here they follow while your app runs, as the user has set them.
+- **Sleep.** Until the device sleeps deeply, which on a charger it does not, the processor goes as slowly as it can.
+- **The Smart Pro S** has large cores that an app has no use for. NX Redux takes them off the power for its launcher; here they are
+  while your app holds the clock.
 - **DACs and headsets.** NextUI does not say which rates they take. nx-bridge asks the DAC's own description, and ALSA for what was
   agreed on with the headset, so that nothing is converted twice.
 

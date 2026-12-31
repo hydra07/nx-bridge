@@ -77,7 +77,11 @@ void Screen_back(void); /* on, if it was turned off here */
 
 bool Clock_can(void);
 bool Clock_set(const char* how); /* false: there is no such word */
+void Clock_sleep(bool on);		 /* as slow as it can go for as long as the device sleeps; then as it was */
 void Clock_back(void);
+
+/* The coloured lights, as the systems have them say it (lamps.c). Whenever something may have changed */
+void Lamps_follow(const Charge* charge, bool sleeps);
 
 /* ------------------------------------------------------------- the Brick's bottom port (port.c) */
 
@@ -98,6 +102,7 @@ void Port_back(void);
 
 /* ------------------------------------------------------------- sleep and off (power.c); NX Redux's player (keep.c) */
 
+void Power_begin(void); /* what sleeps yet since another one was killed is woken */
 bool Power_sleep(void); /* false: it could not, and is being switched off */
 void Power_off(void);
 bool Power_isOff(void);

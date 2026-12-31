@@ -15,6 +15,8 @@
 #include "msettings.h"
 
 #define KEYS 16
+#define LOOK_MS 5000				 /* so often the battery is looked at, for the lights */
+#define MARK "/tmp/nx-bridge-asleep" /* it sleeps: for the next one, should this one be killed meanwhile */
 
 static bool off;
 
@@ -121,6 +123,15 @@ void Power_off(void) {
 	(void)run("rm -f /tmp/nextui_exec; touch /tmp/poweroff; sync"); /* the launcher does the rest when the app has ended */
 }
 
+void Power_begin(void) {
+	if (!is_file(at(MARK)))
+		return;
+	helpers("CONT"); /* or no key for the volume works until the device is started anew */
+	Screen_light(true);
+	Sound_volume(true);
+	(void)unlink(at(MARK));
+}
+
 bool Power_sleep(void) {
 	const long long wait = (long long)setting("suspendTimeout", 30) * 1000;
 	Port_sleep();		/* first: its own 5 V look like a computer on the cable, which would keep it awake */
@@ -128,13 +139,24 @@ bool Power_sleep(void) {
 	tell_others("stop_all", "sleep");
 	Screen_light(false);
 	SetRawVolume(0);
+	const int mark = open(at(MARK), O_WRONLY | O_CREAT | O_CLOEXEC, 0644);
+	if (mark >= 0)
+		close(mark);
 	helpers("STOP");
 	sync();
+	Clock_sleep(true); /* a page may have held it up, and on a charger this can be a night */
+	Charge charge = Device_charge();
+	Lamps_follow(&charge, true);
 	open_keys();
 	lid_was = Device_lid();
-	long long since = now_ms();
+	long long since = now_ms(), looked = since;
 	bool fine = true;
 	while (!woken_within(1000)) {
+		if (now_ms() - looked >= LOOK_MS) {
+			charge = Device_charge();
+			Lamps_follow(&charge, true);
+			looked = now_ms();
+		}
 		if (wait <= 0 || now_ms() - since < wait)
 			continue;
 		if (Device_charge().fed) { /* it does not sleep deeply on a charger: looked at again in a minute */
@@ -145,13 +167,17 @@ bool Power_sleep(void) {
 		break;
 	}
 	close_keys();
+	Clock_sleep(false);
 	helpers("CONT");
+	(void)unlink(at(MARK));
 	if (!fine) {
 		Power_off();
 		return false;
 	}
 	Screen_light(true);
 	Sound_volume(true);
+	charge = Device_charge();
+	Lamps_follow(&charge, false);
 	tell_others("resume", "wake");
 	Port_wake();
 	return true;

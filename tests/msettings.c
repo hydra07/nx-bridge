@@ -33,6 +33,9 @@ void InitSettingsNoApply(void) {
 int GetMusicVolume(void) {
 	return value_of("music");
 }
+int GetFnMode(void) {
+	return value_of("switch");
+}
 #endif
 void QuitSettings(void) {
 	note("quit", 0);

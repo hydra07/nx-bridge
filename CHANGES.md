@@ -5,6 +5,9 @@
 - Says how strong the Wi-Fi is (`signal`).
 - Says that the device's own sound chip may be opened without the mixer (`chip`).
 - `charging` is what the system's own sign says: only with a cable, and not when it is full.
+- The coloured lights follow the battery, the charger and the sleep, as they do in the system's own programs.
+- While the device waits to sleep deeply the processor is slow; the Smart Pro S's large cores are off the power (NX Redux).
+- Wakes the device should another one have been killed while it slept.
 
 ## 0.9.0
 
