@@ -87,7 +87,7 @@ static void tell_state(bool always) {
 	const PortState port = Port_now(device, sizeof(device));
 	size_t length = 0;
 	if (sound->card >= 0)
-		length += (size_t)snprintf(more + length, sizeof(more) - length, " card=%d name=%s", sound->card, coded(sound->name));
+		length += (size_t)snprintf(more + length, sizeof(more) - length, " card=%d%s name=%s", sound->card, sound->fixed ? " fixed=1" : "", coded(sound->name));
 	if (sound->chip >= 0)
 		length += (size_t)snprintf(more + length, sizeof(more) - length, " chip=%d", sound->chip);
 	if (slow.signal > 0)

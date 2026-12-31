@@ -59,8 +59,9 @@ int Device_lid(void);
 
 typedef struct {
 	const char *out, *route;
-	int card; /* of a DAC; else -1 */
-	int chip; /* the card of the device's own chip, while that is heard and may be opened without the system's mixer; else -1 */
+	int card;	/* of a DAC; else -1 */
+	bool fixed; /* that has no volume to turn: whoever plays has to */
+	int chip;	/* the card of the device's own chip, while that is heard and may be opened without the system's mixer; else -1 */
 	char rates[96], name[96];
 	bool taken; /* another program has it open */
 } Sound;

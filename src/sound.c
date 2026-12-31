@@ -7,6 +7,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/input.h>
+#include <sound/asound.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -65,6 +66,30 @@ static int usb_card(void) {
 		if (is_file(at("/proc/asound/card%d/usbid", card)))
 			return card;
 	return -1;
+}
+
+/* The settings library turns the first control with "Volume" in its name, and "PCM" or "Playback". Some DACs have none: they
+ * are as loud as they can be whatever the keys say. Only where the kernel lists them all and there is none of that kind. */
+static bool has_no_volume(int card) {
+	struct snd_ctl_elem_list list = {0};
+	bool none = false;
+	const int fd = open(at("/dev/snd/controlC%d", card), O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+	if (fd < 0 || ioctl(fd, SNDRV_CTL_IOCTL_ELEM_LIST, &list) < 0 || list.count > 1000)
+		goto out;
+	none = true;
+	list.space = list.count;
+	list.pids = list.count ? calloc(list.count, sizeof(*list.pids)) : NULL;
+	if (list.count && (!list.pids || ioctl(fd, SNDRV_CTL_IOCTL_ELEM_LIST, &list) < 0))
+		none = false;
+	for (unsigned i = 0; none && i < list.used; i++) {
+		const char* name = (const char*)list.pids[i].name;
+		none = !((strstr(name, "PCM") || strstr(name, "Playback")) && (strstr(name, "Volume") || strstr(name, "volume")));
+	}
+	free(list.pids);
+out:
+	if (fd >= 0)
+		close(fd);
+	return none;
 }
 
 /* "Rates: 44100, 48000" or "Rates: 8000 - 48000 (continuous)", once for each format it takes. The first one counts. */
@@ -208,6 +233,7 @@ const Sound* Sound_now(void) {
 	now.out = out;
 	now.chip = own_chip(out);
 	now.card = -1;
+	now.fixed = false;
 	now.name[0] = '\0';
 	now.route = has_music_route() ? "nx_music" : "default";
 	snprintf(now.rates, sizeof(now.rates), USUAL);
@@ -217,6 +243,7 @@ const Sound* Sound_now(void) {
 			now.card = usb_card();
 		if (now.card >= 0 && !is_file(at(SINK_FILE)))
 			rates_of_card(now.card, now.rates, sizeof(now.rates));
+		now.fixed = now.card >= 0 && has_no_volume(now.card);
 		name_of_card(now.card, now.name, sizeof(now.name));
 		if (now.card >= 0 && now.name[0])
 			tries = 0;
